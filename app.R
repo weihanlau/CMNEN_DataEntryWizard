@@ -12,12 +12,13 @@ library(tidyverse)
 
 source("R/normalize_dates.R")
 source("R/mapping.R")
+source("R/transform_data.R")
 
 
 ###################### UI & SERVER ######################
 
-source("ui.R")
-source("server.R")
+source("app_ui.R")
+source("app_server.R")
 
 
 ###################### LAUNCH APP ######################
