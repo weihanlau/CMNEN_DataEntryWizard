@@ -183,4 +183,239 @@ server <- function(input, output, session) {
     
   })
   
+  ###################### READ EMU REPORTS ######################
+  
+  EMuTaxonomy <- reactive({
+    
+    req(input$emu_taxonomy)
+    
+    read.csv(
+      input$emu_taxonomy$datapath,
+      check.names = FALSE
+    )
+    
+  })
+  
+  
+  EMuParties <- reactive({
+    
+    req(input$emu_parties)
+    
+    read.csv(
+      input$emu_parties$datapath,
+      check.names = FALSE
+    )
+    
+  })
+  
+  
+  EMuSites <- reactive({
+    
+    req(input$emu_sites)
+    
+    read.csv(
+      input$emu_sites$datapath,
+      check.names = FALSE
+    )
+    
+  })
+  
+  
+  EMuCollEvents <- reactive({
+    
+    req(input$emu_collevents)
+    
+    EMuCollEvents <- read.csv(
+      input$emu_collevents$datapath,
+      check.names = FALSE
+    )
+    
+    EMuCollEvents <- EMuCollEvents %>%
+      mutate(
+        across(
+          c(ColDateVisitedFrom, ColDateVisitedTo),
+          ~ normalize_dates(
+            .x,
+            date_order = "mdy"
+          )
+        )
+      )
+    
+    EMuCollEvents
+    
+  })
+  
+  
+  # Report loading summary
+  output$emu_report_status <- renderText({
+    
+    paste(
+      "Taxonomy records:", nrow(EMuTaxonomy()),
+      "\nParties records:", nrow(EMuParties()),
+      "\nSites records:", nrow(EMuSites()),
+      "\nCollection Event records:", nrow(EMuCollEvents())
+    )
+    
+  })
+  
+  ###################### TAXONOMY MATCHING ######################
+  
+  taxonomy_result <- reactiveVal(NULL)
+  
+  
+  # Reset results when the input data or master list changes
+  observeEvent(
+    list(transformed_data(), input$emu_taxonomy),
+    {
+      taxonomy_result(NULL)
+    },
+    ignoreNULL = FALSE,
+    priority = 100
+  )
+  
+  
+  # Matching button
+  output$taxonomy_match_button <- renderUI({
+    
+    req(transformed_data(), EMuTaxonomy())
+    
+    actionButton(
+      "run_taxonomy",
+      "Run Taxonomy matching",
+      class = "btn-primary"
+    )
+    
+  })
+  
+  
+  # Execute original taxonomy matching code
+  observeEvent(input$run_taxonomy, {
+    
+    req(transformed_data(), EMuTaxonomy())
+    
+    taxonomy_result(NULL)
+    
+    tryCatch({
+      
+      taxonomy_result(
+        match_taxonomy(
+          df2 = transformed_data()$df2,
+          df1 = transformed_data()$df1,
+          EMuTaxonomy = EMuTaxonomy()
+        )
+      )
+      
+    }, error = function(e) {
+      
+      showNotification(
+        conditionMessage(e),
+        type = "error",
+        duration = NULL
+      )
+      
+    })
+    
+  })
+  
+  
+  # Matching status
+  output$taxonomy_status <- renderUI({
+    
+    req(taxonomy_result())
+    
+    n <- nrow(taxonomy_result()$emu_taxonomy_import)
+    
+    if (n == 0) {
+      
+      tags$div(
+        class = "alert alert-success",
+        "No new Taxonomy records required."
+      )
+      
+    } else {
+      
+      tags$div(
+        class = "alert alert-warning",
+        paste(n, "Taxonomy records require creation.")
+      )
+      
+    }
+    
+  })
+  
+  
+  # Preview taxonomy import sheet
+  output$taxonomy_import_preview <- renderDT({
+    
+    req(taxonomy_result())
+    
+    datatable(
+      taxonomy_result()$emu_taxonomy_import,
+      rownames = FALSE,
+      options = list(
+        pageLength = 10,
+        scrollX = TRUE
+      )
+    )
+    
+  })
+  
+  
+  # Export controls
+  output$taxonomy_export_controls <- renderUI({
+    
+    req(taxonomy_result())
+    req(nrow(taxonomy_result()$emu_taxonomy_import) > 0)
+    
+    tagList(
+      
+      textInput(
+        "taxonomy_filename",
+        "Export filename",
+        value = "emutaxonomy_CHECK.csv"
+      ),
+      
+      downloadButton(
+        "download_taxonomy",
+        "Download Taxonomy import sheet"
+      )
+      
+    )
+    
+  })
+  
+  
+  # Download taxonomy import sheet
+  output$download_taxonomy <- downloadHandler(
+    
+    filename = function() {
+      
+      filename <- trimws(input$taxonomy_filename)
+      
+      if (filename == "") {
+        filename <- "emutaxonomy_CHECK.csv"
+      }
+      
+      if (!grepl("\\.csv$", filename, ignore.case = TRUE)) {
+        filename <- paste0(filename, ".csv")
+      }
+      
+      filename
+      
+    },
+    
+    content = function(file) {
+      
+      req(taxonomy_result())
+      
+      write.csv(
+        taxonomy_result()$emu_taxonomy_import,
+        file = file,
+        row.names = FALSE,
+        na = ""
+      )
+      
+    }
+  )
+  
 }

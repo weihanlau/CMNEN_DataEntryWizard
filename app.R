@@ -7,6 +7,7 @@ library(openxlsx)
 library(readr)
 library(tidyverse)
 
+options(shiny.maxRequestSize = 200 * 1024^2)
 
 ###################### FUNCTIONS ######################
 
